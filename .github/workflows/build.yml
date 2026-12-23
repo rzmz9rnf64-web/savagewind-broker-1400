@@ -1,0 +1,44 @@
+name: Build storagebroker 14.00
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout build repo
+        uses: actions/checkout@v4
+      - name: Checkout SDK
+        uses: actions/checkout@v4
+        with:
+          repository: ps-payload-dev/sdk-nxg
+          path: sdk
+      - name: Install prerequisites
+        run: |
+          sudo apt update
+          sudo apt install -y cmake meson wget
+          wget https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          sudo apt install -y llvm-23 llvm-23-dev lld-23
+      - name: Set environment
+        run: |
+          echo "PS5_PAYLOAD_SDK=${{ runner.tool_cache }}/ps5-payload-sdk" >> $GITHUB_ENV
+      - name: Build SDK and libc++
+        working-directory: sdk
+        run: |
+          make ps5 DESTDIR=$PS5_PAYLOAD_SDK install
+          ./libcxx.sh ps5
+      - name: Install PS5 libraries
+        run: |
+          wget https://github.com/ps5-payload-dev/pacbrew-repo/releases/latest/download/ps5-payload-dev.tar.gz
+          tar xf ps5-payload-dev.tar.gz -C $PS5_PAYLOAD_SDK/target --strip-components=3 opt/ps5-payload-sdk/target/user/homebrew
+      - name: Build storagebroker
+        run: make -j2 PS5_PAYLOAD_SDK=$PS5_PAYLOAD_SDK
+      - name: Upload PS5 build
+        uses: actions/upload-artifact@v4
+        with:
+          name: storagebroker-1400
+          path: storagebroker.elf
+          if-no-files-found: error
